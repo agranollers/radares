@@ -120,8 +120,9 @@ export function convertFeed(geo, enrich = {}) {
     const en = enrich[id] || {};
     if (!v && en.v) { v = en.v; it.vs = 'o'; }
     if (v) it.v = v;
-    if (g.from && g.to) {
-      const [lo2, la2] = g.to.geometry.coordinates;
+    const lc = line && line.geometry.coordinates.length >= 2 ? line.geometry.coordinates : null;
+    if (g.from && (g.to || lc)) {
+      const [lo2, la2] = g.to ? g.to.geometry.coordinates : lc[lc.length - 1];
       it.e = [r5(la2), r5(lo2)];
       const tb = travelBearing(p);
       if (tb.b != null) { it.b = tb.b; it.bc = tb.bc; }
@@ -131,6 +132,7 @@ export function convertFeed(geo, enrich = {}) {
     } else {
       const L = kmRangeLength(p.name); if (L) it.L = L;
       if (!g.from) it.end = 1; // solo conocemos el final del tramo
+      if (line) usedLines.add(base); // su línea no es un tramo de vigilancia
     }
     it.n = cleanName(p.name, p.road_ref) || en.n || '';
     if (p.direction && !/^\d+$/.test(p.direction) && p.direction !== 'both') it.d = p.direction;
@@ -144,6 +146,21 @@ export function convertFeed(geo, enrich = {}) {
     if (p.active === false || !KIND_MAP[p.kind]) continue;
     const pts = f.geometry.coordinates.map(([lo, la]) => [r5(la), r5(lo)]);
     if (pts.length < 2) continue;
+    if (p.source !== 'dgt_invive') {
+      // tramo de radar de velocidad media que el feed solo da como línea (DGT, OSM, ayuntamientos);
+      // solo los tramos INVIVE de la DGT son tramos de vigilancia con radar móvil
+      const [a1, o1] = pts[0], [a2, o2] = pts[pts.length - 1];
+      const numDir = /^\d+(\.\d+)?$/.test(String(p.direction || ''));
+      const it = { i: id, k: 'tramo', a: a1, o: o1, e: [a2, o2], b: numDir ? Math.round(+p.direction) : Math.round(bearing(a1, o1, a2, o2)), bc: numDir ? 'l' : 'm', L: Math.round(lineLength(f.geometry.coordinates)) };
+      const en = enrich[id] || {};
+      if (typeof p.maxspeed === 'number') it.v = p.maxspeed; else if (en.v) { it.v = en.v; it.vs = 'o'; }
+      it.n = cleanName(p.name, p.road) || en.n || '';
+      if (p.road) it.r = p.road;
+      if (p.direction && !/^\d+$/.test(p.direction) && p.direction !== 'both') it.d = p.direction;
+      it.s = p.source;
+      items.push(it);
+      continue;
+    }
     const it = { i: id, k: 'vig', a: pts[0][0], o: pts[0][1], p: pts };
     if (typeof p.maxspeed === 'number') it.v = p.maxspeed;
     it.n = cleanName(p.name, p.road);

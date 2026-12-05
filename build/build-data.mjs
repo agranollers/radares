@@ -119,9 +119,16 @@ for (let s = 0; s < todo.length; s += BATCH) {
   console.log(`  ${Math.min(s + BATCH, todo.length)}/${todo.length}`);
   await sleep(2500);
 }
+// lo que ya tenía el archivo anterior se conserva si esta vez no se ha podido consultar
+let prevEnrich = {};
+try {
+  const prev = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+  prevEnrich = prev.enrich || Object.fromEntries(Object.entries(prev.speeds || {}).map(([k, v]) => [k, { v }]));
+} catch {}
 const enrich = {};
 for (const x of need) {
-  const c = cache[key(x)] || {};
+  const cc = cache[key(x)] || {}, pp = prevEnrich[x.i] || {};
+  const c = { v: cc.v || pp.v, n: cc.n || pp.n };
   const e = {};
   if (x.v == null && c.v) e.v = c.v;
   if (!x.n && c.n) e.n = c.n;
@@ -132,6 +139,8 @@ console.log('Completados desde OSM: límite', nv, '· nombre', nn, 'de', need.le
 
 // 4. Salida
 const items = convertFeed(all, enrich);
+const dupIds = items.length - new Set(items.map((x) => x.i)).size;
+if (dupIds) console.warn('Aviso: identificadores repetidos', dupIds);
 const byKind = {};
 for (const x of items) byKind[x.k] = (byKind[x.k] || 0) + 1;
 const out = {
