@@ -1,0 +1,5 @@
+node_modules/
+raw/*
+!raw/enrich-cache.json
+!raw/semaforos.json
+.claude/

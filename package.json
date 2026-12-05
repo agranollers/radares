@@ -1,0 +1,11 @@
+{
+  "name": "radares",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node build/build-data.mjs",
+    "data:offline": "node build/build-data.mjs --offline",
+    "demo": "node build/build-demo.mjs",
+    "serve": "node build/serve.mjs"
+  }
+}

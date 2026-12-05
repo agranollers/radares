@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1214">
+<meta name="description" content="Avisador de radares de la DGT, el Servei Català de Trànsit, Euskadi y ayuntamientos, con voz y velocidad.">
+<title>Radares</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un instrumento de salpicadero: frío, legible de un vistazo, sin adornos.
+   IDEA: la señalización viaria española: el disco rojo de límite y el panel azul de radar.
+   PICTURE: la velocidad enorme junto al disco de límite; debajo, la tarjeta del radar que viene.
+   COLOUR and TYPE: asfalto casi negro (de día, papel blanco), rojo señal, azul DGT, ámbar de aviso. Overpass, hija de la tipografía de carretera.
+   LAYOUT: vertical en el soporte del móvil; en horizontal, dos columnas. Toques de 56 px. */
+:root{color-scheme:dark;--bg:#0f1214;--panel:#181c20;--line:#2a3036;--ink:#f3f5f7;--muted:#97a1aa;--red:#e2231a;--blue:#1d5fbf;--amber:#ffb000;--ok:#9be3b8;--sign:#ffffff;--signink:#111}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f5f6;--panel:#ffffff;--line:#d9dde1;--ink:#0d1013;--muted:#5b6670;--ok:#11663a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;font-variant-numeric:tabular-nums;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* barra superior */
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line)}
+.top .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.top .dot.ok{background:#3ccf7a}.top .dot.mid{background:var(--amber)}.top .dot.bad{background:var(--red)}
+.top .grow{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon-btn{width:44px;height:44px;border:0;background:transparent;border-radius:10px;display:grid;place-items:center;flex:none}
+.icon-btn svg{width:24px;height:24px}
+.icon-btn:focus-visible,.btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+/* zona principal */
+.main{display:grid;grid-template-rows:auto auto 1fr;gap:12px;padding:12px 14px;overflow:auto}
+.hud{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px}
+.speed{line-height:.82;font-weight:900;font-size:min(34vw,190px);letter-spacing:-.04em}
+.speed small{display:block;font-size:18px;font-weight:600;letter-spacing:0;color:var(--muted);margin-top:10px}
+.speed.over{color:var(--red)}
+.limit{display:grid;justify-items:center;gap:6px;text-align:center}
+.disc{width:min(30vw,150px);aspect-ratio:1;border-radius:50%;background:var(--sign);border:min(3.6vw,18px) solid var(--red);display:grid;place-items:center;color:var(--signink);font-weight:900;font-size:min(11vw,58px);letter-spacing:-.03em;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.disc.unknown{color:#8a9097;font-size:min(9vw,44px)}
+.disc.stale{opacity:.55}
+.limit .src{font-size:13px;color:var(--muted);max-width:150px}
+.verdict{font-size:20px;font-weight:800;min-height:28px}
+.verdict.over{color:var(--red)}.verdict.ok{color:var(--ok)}
+/* tarjeta del radar */
+.card{border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:14px 16px;display:grid;gap:8px}
+.card.alert{border-color:var(--blue);box-shadow:inset 6px 0 0 var(--blue)}
+.card.danger{border-color:var(--red);box-shadow:inset 6px 0 0 var(--red);animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{background:color-mix(in srgb,var(--red) 22%,var(--panel))}}
+@media (prefers-reduced-motion:reduce){.card.danger{animation:none}}
+.card .row{display:flex;align-items:center;gap:12px}
+.badge{width:52px;height:52px;border-radius:10px;background:var(--blue);display:grid;place-items:center;flex:none;color:#fff}
+.badge svg{width:34px;height:34px}
+.badge.k-semaforo,.badge.k-habitual,.badge.k-movil,.badge.k-remolque,.badge.k-vig,.badge.k-aviso{background:#3b4652}
+.card h2{margin:0;font-size:22px;line-height:1.1;font-weight:900}
+.card .where{color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .dist{margin-left:auto;font-size:40px;font-weight:900;white-space:nowrap;letter-spacing:-.02em}
+.card .dist small{font-size:18px;font-weight:600;color:var(--muted)}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s linear}
+.card.danger .bar i{background:var(--red)}
+.card .mide{font-size:15px;color:var(--muted)}
+.card .lim{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted)}
+.mini{width:34px;height:34px;border-radius:50%;background:#fff;border:4px solid var(--red);display:grid;place-items:center;color:#111;font-weight:900;font-size:13px;flex:none}
+.idle{display:grid;gap:4px;place-items:start;color:var(--muted)}
+.idle b{color:var(--ink);font-size:20px}
+/* tramo */
+.tramo{border-radius:14px;border:2px solid var(--blue);padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tramo.over{border-color:var(--red)}
+.tramo h3{grid-column:1/-1;margin:0;font-size:15px;font-weight:800;color:var(--muted)}
+.tramo div{display:grid}.tramo div b{font-size:28px;font-weight:900;line-height:1.1}.tramo div span{font-size:13px;color:var(--muted)}
+.tramo.over .avg b{color:var(--red)}
+/* próximos */
+.next{display:grid;gap:6px;align-content:start}
+.next h3{margin:4px 0 0;font-size:14px;color:var(--muted);font-weight:600}
+.next ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.next li{display:flex;align-items:center;gap:10px;font-size:15px;padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.next li .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next li .d{font-weight:800;white-space:nowrap}
+.banner{border-radius:12px;padding:10px 14px;background:#3b4652;color:#fff;font-size:15px}
+/* barra inferior */
+.bottom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.btn{min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px}
+.btn svg{width:22px;height:22px;flex:none}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.on{background:var(--amber);border-color:var(--amber);color:#111}
+/* capas */
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sheet.open{display:flex}
+.sheet header{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--line)}
+.sheet header h2{margin:0;font-size:20px;flex:1}
+.sheet .body{overflow:auto;padding:16px;display:grid;gap:18px;align-content:start;max-width:720px;width:100%;margin:0 auto}
+.start .body{gap:16px}
+.start h1{margin:8px 0 0;font-size:44px;line-height:1.02;font-weight:900;letter-spacing:-.02em;text-wrap:balance}
+.start p{margin:0;color:var(--muted);max-width:60ch}
+.start .lead{color:var(--ink);font-size:19px}
+.start .actions{display:grid;gap:10px}
+.note{font-size:14px;color:var(--muted);border-left:3px solid var(--line);padding-left:12px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.types li{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.types li .badge{width:40px;height:40px}.types li .badge svg{width:26px;height:26px}
+.types b{display:block;font-size:16px}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0;display:grid;gap:10px}
+legend{font-weight:800;padding:0 6px}
+label.opt{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px}
+label.opt input[type=checkbox],label.opt input[type=radio]{width:24px;height:24px;accent-color:var(--blue);flex:none}
+label.opt span small{display:block;color:var(--muted);font-size:13px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg label{display:grid;place-items:center;min-height:48px;border:1px solid var(--line);border-radius:10px;font-weight:700;text-align:center;font-size:15px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+span{color:#fff}
+.seg label:has(input:checked){background:var(--blue);border-color:var(--blue);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid var(--amber)}
+.small{font-size:14px;color:var(--muted)}
+.small a{color:inherit}
+#map{flex:1;background:#d9dde1}
+.leaflet-container{font:14px/1.35 Overpass,system-ui,sans-serif}
+.demo-bar{display:none;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.demo-bar.on{display:flex}
+.demo-bar input{flex:1;accent-color:var(--blue);height:32px}
+.demo-bar b{color:var(--ink);white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;z-index:30;display:none;max-width:90vw}
+@media (orientation:landscape) and (min-width:640px){
+  .main{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto 1fr;align-items:start}
+  .hud{grid-row:1/3}
+  .speed{font-size:min(22vw,24vh,200px)}
+  .disc{width:min(18vw,26vh,150px)}
+}
+@media (max-height:620px){.speed{font-size:min(26vw,120px)}.disc{width:min(24vw,110px)}.next{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="top">
+    <span class="dot" id="gpsDot"></span>
+    <span class="grow" id="status">Sin GPS todavía</span>
+    <button class="icon-btn" id="btnSettings" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <main class="main">
+    <section class="hud" aria-live="off">
+      <div class="speed" id="speed">–<small>km/h</small></div>
+      <div class="limit">
+        <div class="disc unknown" id="disc">?</div>
+        <div class="src" id="limitSrc">Límite desconocido</div>
+      </div>
+      <div class="verdict" id="verdict" style="grid-column:1/-1"></div>
+    </section>
+    <section id="cardWrap"></section>
+    <section class="next" id="next"></section>
+  </main>
+  <div>
+    <div class="demo-bar" id="demoBar">
+      <span>Demo</span>
+      <input type="range" id="demoSpeed" min="20" max="150" step="5" value="100" aria-label="Velocidad simulada">
+      <b id="demoSpeedVal">100 km/h</b>
+      <button class="icon-btn" id="demoStop" aria-label="Salir de la demostración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <nav class="bottom">
+      <button class="btn" id="btnMute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg><span>Voz</span></button>
+      <button class="btn" id="btnMap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa</span></button>
+      <button class="btn" id="btnRepeat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg><span>Repetir</span></button>
+    </nav>
+  </div>
+</div>
+
+<!-- Inicio -->
+<div class="sheet start open" id="startSheet" role="dialog" aria-labelledby="startTitle">
+  <div class="body">
+    <h1 id="startTitle">Radares de España, con voz y antelación</h1>
+    <p class="lead">Avisa de los radares fijos y de tramo de la DGT, el Servei Català de Trànsit, el Gobierno Vasco y varios ayuntamientos (Barcelona, Madrid, Donostia, Salamanca, León, Murcia), de los radares de semáforo y de los tramos donde la DGT pone radares móviles. Te dice qué mide cada uno, el límite y si vas por encima.</p>
+    <div class="actions">
+      <button class="btn primary" id="btnStart">Empezar a conducir</button>
+      <button class="btn" id="btnDemo">Ver una demostración (sin GPS)</button>
+    </div>
+    <p class="note">Mantén la app abierta en pantalla con el móvil en un soporte: Android para el GPS de las webs cuando la pantalla se apaga. La app mantiene la pantalla encendida. Para tener a la vez Google Maps u otro navegador, ábrelos en pantalla dividida: así las dos siguen funcionando.</p>
+    <p class="note">Es un avisador por GPS, legal en España: no detecta ni inhibe radares. No lo manipules mientras conduces y respeta siempre las señales: los radares móviles de la Guardia Civil, los camuflados y los del helicóptero Pegasus no se pueden conocer de antemano, y las cabinas de la DGT pueden estar vacías o tener cinemómetro según el día.</p>
+    <p class="small" id="dataInfo">Cargando radares…</p>
+  </div>
+</div>
+
+<!-- Ajustes -->
+<div class="sheet" id="settingsSheet" role="dialog" aria-labelledby="setTitle">
+  <header><h2 id="setTitle">Ajustes</h2><button class="icon-btn" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <fieldset>
+      <legend>Antelación del primer aviso</legend>
+      <div class="seg">
+        <label><input type="radio" name="antic" value="corta"><span>Corta<br><small>~20 s</small></span></label>
+        <label><input type="radio" name="antic" value="normal"><span>Normal<br><small>~30 s</small></span></label>
+        <label><input type="radio" name="antic" value="larga"><span>Larga<br><small>~45 s</small></span></label>
+      </div>
+      <p class="small">A 120 km/h, «Normal» avisa a 1 km y otra vez a unos 300 m. En ciudad, a unos 250 m.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Avisar de exceso a partir de</legend>
+      <div class="seg">
+        <label><input type="radio" name="tol" value="0"><span>El límite</span></label>
+        <label><input type="radio" name="tol" value="3"><span>+3 km/h</span></label>
+        <label><input type="radio" name="tol" value="6"><span>+6 km/h</span></label>
+      </div>
+      <p class="small">El velocímetro del coche suele marcar algo más que el GPS: la velocidad de la app es la real.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Sonido</legend>
+      <label class="opt"><input type="checkbox" id="optVoz"><span>Avisos por voz</span></label>
+      <label class="opt"><input type="checkbox" id="optPitido"><span>Pitidos</span></label>
+    </fieldset>
+    <fieldset id="kindsSet"><legend>Qué avisar</legend></fieldset>
+    <fieldset>
+      <legend>Límite de la vía</legend>
+      <label class="opt"><input type="checkbox" id="optVia"><span>Consultar el límite de la calle o carretera por la que vas<small>Usa datos móviles (OpenStreetMap). Sirve también lejos de los radares.</small></span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Pantalla</legend>
+      <div class="seg">
+        <label><input type="radio" name="tema" value="auto"><span>Automático</span></label>
+        <label><input type="radio" name="tema" value="dark"><span>Noche</span></label>
+        <label><input type="radio" name="tema" value="light"><span>Día</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Datos</legend>
+      <p class="small" id="dataInfo2"></p>
+      <button class="btn" id="btnUpdate">Actualizar radares ahora</button>
+    </fieldset>
+    <div class="small">
+      <p><b>Fuentes.</b> Recopilación «Radares Anunciados» (Sergio Fernández, publicada en datos.gob.es), que reúne: Dirección General de Tráfico (radares fijos, de tramo y tramos INVIVE; CC BY 4.0) · Servei Català de Trànsit (radares fijos, de tramo y en remolque) · Gobierno Vasco, Dirección de Tráfico · Gobierno de Navarra · ayuntamientos de Madrid, Barcelona, Donostia, Salamanca, León y Murcia · © colaboradores de OpenStreetMap (ODbL). Radares de semáforo, límites y nombres de calle que faltaban: © colaboradores de OpenStreetMap (ODbL). Mapa © OpenStreetMap.</p>
+      <p>Los límites marcados «según OpenStreetMap» son aproximados: manda la señal. Esta app no envía tu ubicación a ningún servidor propio; para el límite de la vía consulta a OpenStreetMap (Overpass) con un punto cercano.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Mapa -->
+<div class="sheet" id="mapSheet" role="dialog" aria-labelledby="mapTitle">
+  <header><h2 id="mapTitle">Mapa de radares</h2><button class="icon-btn" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="map"></div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="vendor/leaflet/leaflet.js" defer></script>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script type="module" src="app.js"></script>
+</body>
+</html>
